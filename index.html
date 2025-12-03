@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INNOVACIONES DOMÓTICAS - Monitoreo Térmico</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Roboto', sans-serif; }
+
+        /* Animación suave para las tarjetas y fondo */
+        .sensor-card {
+            transition: all 0.5s ease;
+        }
+        .sensor-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+        }
+
+        /* 🔴 ANIMACIÓN DE ALERTA DE INCENDIO (PANTALLA COMPLETA) 🔴 */
+        @keyframes fire-alert-bg {
+            0%, 100% { background-color: #fef2f2; } /* Rojo muy claro */
+            50% { background-color: #fca5a5; } /* Rojo claro */
+        }
+        .bg-fire-alert {
+            animation: fire-alert-bg 0.5s ease-in-out infinite;
+        }
+
+        /* 🔴 ANIMACIÓN DE PARPADEO PARA TEXTO DE ALERTA 🔴 */
+        @keyframes fire-alert-text {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        .text-fire-alert {
+            animation: fire-alert-text 0.5s ease-in-out infinite;
+        }
+
+        /* Animación de ping para el punto de estado */
+        .ping-dot {
+            animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+        @keyframes ping {
+            75%, 100% { transform: scale(2); opacity: 0; }
+        }
+    </style>
+</head>
+<body id="appBody" class="bg-indigo-50 min-h-screen flex flex-col transition-colors duration-500">
+
+    <header class="bg-blue-800 text-white shadow-2xl border-b-4 border-indigo-500">
+        <div class="container mx-auto px-6 py-4 flex justify-between items-center">
+            
+            <div class="flex items-center gap-2">
+                <div class="bg-yellow-400 p-2 rounded-lg">
+                    <i data-lucide="gem" class="w-7 h-7 text-blue-900 font-extrabold"></i>
+                </div>
+                <h2 class="text-3xl font-extrabold tracking-tighter text-yellow-300">INNOVACIONES</h2>
+            </div>
+            
+            <div class="flex flex-col items-center gap-1">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="home-modern" class="w-8 h-8 text-white"></i>
+                    <h1 class="text-4xl font-black tracking-tight text-white">INNOVACIONES DOMÓTICAS</h1>
+                </div>
+                <p class="text-sm text-indigo-300 font-semibold tracking-wide">MONITOREO TÉRMICO INTELIGENTE</p>
+            </div>
+
+            <div class="flex items-center gap-3 bg-blue-950/50 px-4 py-2 rounded-full border border-blue-400/30">
+                <div class="relative flex h-3 w-3">
+                  <span id="pingDot" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75 hidden"></span>
+                  <span id="staticDot" class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                </div>
+                <span id="statusText" class="text-sm font-mono text-red-200 font-bold">DESCONECTADO</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="bg-white border-b border-slate-200 shadow-md">
+        <div class="container mx-auto px-6 py-2 flex flex-wrap justify-between items-center text-sm text-slate-600">
+            <div class="flex items-center gap-2 text-indigo-600">
+                <i data-lucide="thermometer" class="w-4 h-4 text-pink-600"></i>
+                <span class="font-medium">Rangos: <span class="text-blue-900 font-bold">Frío (20-25°C)</span> / <span class="text-teal-600 font-bold">Ambiente (26-39°C)</span> / <span class="text-red-600 font-bold">Incendio (40-80°C)</span></span>
+            </div>
+            <div class="flex gap-4 font-mono text-slate-500">
+                <span id="dateDisplay">--/--/----</span>
+                <span id="timeDisplay" class="text-blue-700 font-bold">--:--:--</span>
+            </div>
+        </div>
+    </div>
+
+    <main class="flex-grow container mx-auto px-6 py-10">
+        
+        <div class="text-center mb-10">
+            <h2 class="text-4xl font-extrabold text-slate-800 tracking-tight">CENTRO DE CONTROL TÉRMICO</h2>
+            <p class="text-slate-500 mt-1">Monitoreo en Tiempo Real de Temperatura Ambiental</p>
+        </div>
+
+        <div id="cardGeneral" class="bg-white border-l-8 border-indigo-600 p-6 mb-10 shadow-2xl rounded-xl sensor-card">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-2xl font-black text-indigo-800 flex items-center gap-3">
+                        <i data-lucide="gauge" class="w-8 h-8 text-pink-600"></i>
+                        PROMEDIO GENERAL
+                    </h3>
+                    <p class="text-sm text-indigo-600 mt-1">Promedio de temperatura de todos los sensores.</p>
+                </div>
+                <div class="text-7xl font-extrabold text-indigo-900" id="tempGeneral">--</div>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 gap-6 max-w-2xl mx-auto"> 
+
+            <div id="card1" class="sensor-card bg-white rounded-xl shadow-xl border-t-8 border-teal-500">
+                <div class="p-6 flex justify-between items-center">
+                    <div class="flex items-center gap-4">
+                        <i data-lucide="bed-double" class="w-8 h-8 text-teal-600"></i>
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-800">DORMITORIO MASTER</h3>
+                            <p class="text-sm text-slate-500">Sensor 1 (DS18B20)</p>
+                        </div>
+                    </div>
+                    <div class="text-6xl font-extrabold text-teal-700" id="val1">--</div>
+                </div>
+            </div>
+
+            <div id="card2" class="sensor-card bg-white rounded-xl shadow-xl border-t-8 border-pink-500">
+                <div class="p-6 flex justify-between items-center">
+                    <div class="flex items-center gap-4">
+                        <i data-lucide="flame-kindling" class="w-8 h-8 text-pink-600"></i>
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-800">COCINA</h3>
+                            <p class="text-sm text-slate-500">Sensor 2 (DS18B20)</p>
+                        </div>
+                    </div>
+                    <div class="text-6xl font-extrabold text-pink-700" id="val2">--</div>
+                </div>
+            </div>
+
+            <div id="card3" class="sensor-card bg-white rounded-xl shadow-xl border-t-8 border-indigo-500">
+                <div class="p-6 flex justify-between items-center">
+                    <div class="flex items-center gap-4">
+                        <i data-lucide="baby" class="w-8 h-8 text-indigo-600"></i>
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-800">DORMITORIO NIÑOS</h3>
+                            <p class="text-sm text-slate-500">Sensor 3 (DS18B20)</p>
+                        </div>
+                    </div>
+                    <div class="text-6xl font-extrabold text-indigo-700" id="val3">--</div>
+                </div>
+            </div>
+
+            <div id="card4" class="sensor-card bg-white rounded-xl shadow-xl border-t-8 border-amber-500">
+                <div class="p-6 flex justify-between items-center">
+                    <div class="flex items-center gap-4">
+                        <i data-lucide="sofa" class="w-8 h-8 text-amber-600"></i>
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-800">SALA</h3>
+                            <p class="text-sm text-slate-500">Sensor 4 (DS18B20)</p>
+                        </div>
+                    </div>
+                    <div class="text-6xl font-extrabold text-amber-700" id="val4">--</div>
+                </div>
+            </div>
+
+        </div>
+        <div class="mt-12 flex justify-center">
+            <button id="connectBtn" onclick="toggleConnection()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-10 rounded-full shadow-2xl flex items-center gap-3 transition-all duration-300 hover:scale-[1.02] active:scale-95">
+                <i data-lucide="bluetooth" class="w-6 h-6"></i>
+                <span>CONECTAR DISPOSITIVO</span>
+            </button>
+        </div>
+
+    </main>
+
+    <footer class="bg-blue-900 text-indigo-400 py-6 text-center text-xs border-t-4 border-yellow-400">
+        <p>© 2025 Soluciones de Innovaciones Domóticas</p>
+    </footer>
+    
+    <audio id="fireAlarm" src="https://www.soundjay.com/buttons/beep-01a.mp3" loop preload="auto"></audio>
+
+    <script>
+        // Inicializar iconos
+        lucide.createIcons();
+
+        // --- RANGOS DE TEMPERATURA ---
+        const RANGO_FRIO_MAX = 25; // 20 a 25°C
+        const RANGO_AMBIENTE_MAX = 39; // 26 a 39°C
+        const RANGO_INCENDIO_MIN = 40; // 40 a 80°C
+
+        // --- 1. RELOJ AUTOMÁTICO ---
+        function updateClock() {
+            const now = new Date();
+            // Fecha
+            const optionsDate = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('dateDisplay').textContent = now.toLocaleDateString('es-EC', optionsDate);
+            // Hora
+            document.getElementById('timeDisplay').textContent = now.toLocaleTimeString('es-EC');
+        }
+        setInterval(updateClock, 1000);
+        updateClock(); // Ejecutar al inicio
+
+        // --- 2. LÓGICA BLUETOOTH (Web Bluetooth API) ---
+        
+        // UUIDs (Deben coincidir con el ESP32)
+        const serviceUuid = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+        const characteristicUuid = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+        let bluetoothDevice;
+        let bleCharacteristic;
+        let isAlarmActive = false; // Estado de la alarma
+
+        // Referencias UI
+        const connectBtn = document.getElementById('connectBtn');
+        const statusText = document.getElementById('statusText');
+        const pingDot = document.getElementById('pingDot');
+        const staticDot = document.getElementById('staticDot');
+        
+        const appBody = document.getElementById('appBody');
+        const fireAlarm = document.getElementById('fireAlarm');
+
+        const card1 = document.getElementById('card1');
+        const card2 = document.getElementById('card2');
+        const card3 = document.getElementById('card3');
+        const card4 = document.getElementById('card4');
+        
+        const val1 = document.getElementById('val1');
+        const val2 = document.getElementById('val2');
+        const val3 = document.getElementById('val3');
+        const val4 = document.getElementById('val4');
+        const tempGeneralDisplay = document.getElementById('tempGeneral'); 
+
+        async function toggleConnection() {
+            if (bluetoothDevice && bluetoothDevice.gatt.connected) {
+                disconnect();
+            } else {
+                connect();
+            }
+        }
+
+        async function connect() {
+            try {
+                // UI Cargando
+                connectBtn.innerHTML = '<span class="animate-spin text-xl">⏳</span> BUSCANDO...';
+                
+                // 1. Escanear
+                bluetoothDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'TUVN_Termometros' }], 
+                    optionalServices: [serviceUuid]
+                });
+
+                bluetoothDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+                // 2. Conectar
+                const server = await bluetoothDevice.gatt.connect();
+                const service = await server.getPrimaryService(serviceUuid);
+                bleCharacteristic = await service.getCharacteristic(characteristicUuid);
+
+                // 3. Activar Notificaciones
+                await bleCharacteristic.startNotifications();
+                bleCharacteristic.addEventListener('characteristicvaluechanged', handleData);
+
+                updateUIConnected();
+
+            } catch (error) {
+                console.log('Error de conexión:', error);
+                updateUIDisconnected();
+            }
+        }
+
+        function disconnect() {
+            if (bluetoothDevice && bluetoothDevice.gatt.connected) {
+                bluetoothDevice.gatt.disconnect();
+            }
+            // Asegurar que la alarma se detiene al desconectar
+            stopFireAlarm(); 
+        }
+
+        function onDisconnected() {
+            updateUIDisconnected();
+        }
+
+        // --- 3. LÓGICA DE ALERTA DE INCENDIO Y COLORES ---
+
+        /**
+         * Asigna un color de texto y borde basado en la temperatura.
+         * @param {number} temp - Temperatura en grados Celsius.
+         * @param {HTMLElement} cardElement - Elemento de la tarjeta a modificar.
+         * @param {HTMLElement} valueElement - Elemento del valor a modificar.
+         */
+        function applyTempColor(temp, cardElement, valueElement) {
+            let borderColorClass = '';
+            let textColorClass = '';
+            
+            // Eliminar clases de estado anteriores
+            cardElement.className = 'sensor-card bg-white rounded-xl shadow-xl'; // Reset
+            valueElement.classList.remove('text-fire-alert'); // Asegurar que no parpadee
+
+            if (temp >= RANGO_INCENDIO_MIN) { // 40°C a 80°C (INCENDIO)
+                borderColorClass = 'border-t-8 border-red-700';
+                textColorClass = 'text-red-700';
+                valueElement.classList.add('text-fire-alert'); // Añadir animación de parpadeo
+                startFireAlarm();
+
+            } else if (temp >= RANGO_FRIO_MAX + 1 && temp <= RANGO_AMBIENTE_MAX) { // 26°C a 39°C (AMBIENTE)
+                borderColorClass = 'border-t-8 border-teal-500';
+                textColorClass = 'text-teal-700';
+                stopFireAlarm(); // Detener si estaba activa
+
+            } else if (temp >= 20 && temp <= RANGO_FRIO_MAX) { // 20°C a 25°C (FRÍO)
+                borderColorClass = 'border-t-8 border-blue-600';
+                textColorClass = 'text-blue-700';
+                stopFireAlarm(); // Detener si estaba activa
+            
+            } else { // Fuera de rango (e.g., temperaturas muy bajas o muy altas)
+                borderColorClass = 'border-t-8 border-purple-500';
+                textColorClass = 'text-purple-700';
+                // Si la temperatura es > 80, también debe sonar alarma
+                if (temp > 80) startFireAlarm(); else stopFireAlarm();
+            }
+
+            // Aplicar clases
+            cardElement.classList.add(borderColorClass);
+            valueElement.classList.add(textColorClass);
+        }
+        
+        // --- CONTROL DE ALARMA ---
+        function startFireAlarm() {
+            if (!isAlarmActive) {
+                appBody.classList.add('bg-fire-alert'); // Parpadeo de fondo rojo
+                fireAlarm.play().catch(e => console.error("No se pudo iniciar la alarma: " + e));
+                isAlarmActive = true;
+            }
+        }
+
+        function stopFireAlarm() {
+            if (isAlarmActive) {
+                appBody.classList.remove('bg-fire-alert');
+                fireAlarm.pause();
+                fireAlarm.currentTime = 0; // Reiniciar audio
+                isAlarmActive = false;
+            }
+        }
+
+        // --- 4. PROCESAMIENTO DE DATOS Y CÁLCULO DE PROMEDIO ---
+        function handleData(event) {
+            const value = event.target.value;
+            const decoder = new TextDecoder('utf-8');
+            const jsonString = decoder.decode(value);
+
+            try {
+                // Ejemplo recibido: {"s1":22.5,"s2":24.1,"s3":23.0,"s4":22.8}
+                const data = JSON.parse(jsonString);
+
+                let sum = 0;
+                let count = 0;
+                let isAnySensorInFireRange = false;
+
+                // Actualizar y aplicar estilos para cada sensor
+                if(data.s1 !== undefined) {
+                    const temp = data.s1;
+                    val1.innerText = temp.toFixed(1) + "°C";
+                    applyTempColor(temp, card1, val1);
+                    if (temp >= RANGO_INCENDIO_MIN) isAnySensorInFireRange = true;
+                    sum += temp;
+                    count++;
+                }
+                if(data.s2 !== undefined) {
+                    const temp = data.s2;
+                    val2.innerText = temp.toFixed(1) + "°C";
+                    applyTempColor(temp, card2, val2);
+                    if (temp >= RANGO_INCENDIO_MIN) isAnySensorInFireRange = true;
+                    sum += temp;
+                    count++;
+                }
+                if(data.s3 !== undefined) {
+                    const temp = data.s3;
+                    val3.innerText = temp.toFixed(1) + "°C";
+                    applyTempColor(temp, card3, val3);
+                    if (temp >= RANGO_INCENDIO_MIN) isAnySensorInFireRange = true;
+                    sum += temp;
+                    count++;
+                }
+                if(data.s4 !== undefined) {
+                    const temp = data.s4;
+                    val4.innerText = temp.toFixed(1) + "°C";
+                    applyTempColor(temp, card4, val4);
+                    if (temp >= RANGO_INCENDIO_MIN) isAnySensorInFireRange = true;
+                    sum += temp;
+                    count++;
+                }
+
+                // CÁLCULO DE LA TEMPERATURA GENERAL (PROMEDIO)
+                if (count > 0) {
+                    const averageTemp = sum / count;
+                    tempGeneralDisplay.innerText = averageTemp.toFixed(1) + "°C";
+                    
+                    // Lógica para el promedio general (opcional, si el promedio supera el umbral)
+                    // if (averageTemp >= RANGO_INCENDIO_MIN) isAnySensorInFireRange = true; 
+                    
+                } else {
+                    tempGeneralDisplay.innerText = "--";
+                }
+
+                // Si *ningún* sensor está en rango de incendio, detener la alarma.
+                if (!isAnySensorInFireRange) {
+                    stopFireAlarm();
+                } else {
+                    // Si *al menos uno* está en rango, ya se inició en applyTempColor, pero aseguramos
+                    startFireAlarm();
+                }
+
+                // Efecto visual de "latido" al recibir datos
+                pingDot.classList.remove('hidden');
+                setTimeout(() => { pingDot.classList.add('hidden'); }, 500);
+
+            } catch (e) {
+                console.error("Error al leer JSON:", e);
+                // Si hay un error de lectura, detenemos la alarma para evitar falsos positivos
+                stopFireAlarm(); 
+            }
+        }
+
+        // --- FUNCIONES UI DE CONEXIÓN ---
+        function updateUIConnected() {
+            connectBtn.innerHTML = '<i data-lucide="power" class="w-6 h-6"></i> DESCONECTAR SISTEMA';
+            lucide.createIcons();
+            connectBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+            connectBtn.classList.add('bg-red-700', 'hover:bg-red-600');
+            
+            statusText.innerText = "CONECTADO";
+            statusText.classList.replace('text-red-200', 'text-emerald-400');
+            staticDot.classList.replace('bg-red-500', 'bg-emerald-500');
+        }
+
+        function updateUIDisconnected() {
+            connectBtn.innerHTML = '<i data-lucide="bluetooth" class="w-6 h-6"></i> CONECTAR DISPOSITIVO';
+            lucide.createIcons(); // Recargar icono
+            connectBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            connectBtn.classList.remove('bg-red-700', 'hover:bg-red-600');
+
+    
